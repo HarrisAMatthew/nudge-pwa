@@ -2,6 +2,14 @@
 
 import { useState, useEffect } from 'react';
 
+type Task = {
+  id: string;
+  title: string;
+  due_at: string;
+  status: string;
+  snoozed_until: string | null;
+};
+
 function urlBase64ToUint8Array(base64String: string) {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
   const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
@@ -10,75 +18,192 @@ function urlBase64ToUint8Array(base64String: string) {
 }
 
 export default function Home() {
-  const [sub, setSub] = useState<PushSubscription | null>(null);
-  const [status, setStatus] = useState('Not subscribed');
+  const [subscribed, setSubscribed] = useState(false);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [title, setTitle] = useState('');
+  const [dueAt, setDueAt] = useState('');
+
+  async function saveSubscriptionToDB(sub: PushSubscription) {
+    await fetch('/api/subscribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(sub.toJSON()),
+    });
+  }
+
+  async function loadTasks() {
+    const res = await fetch('/api/tasks');
+    if (res.ok) setTasks(await res.json());
+  }
 
   useEffect(() => {
+    loadTasks();
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').then(async (reg) => {
         const existing = await reg.pushManager.getSubscription();
         if (existing) {
-          setSub(existing);
-          setStatus('Subscribed');
+          setSubscribed(true);
+          await saveSubscriptionToDB(existing);
         }
       });
     }
   }, []);
 
-  async function subscribe() {
+  async function enableNotifications() {
     const permission = await Notification.requestPermission();
-    if (permission !== 'granted') {
-      setStatus('Permission denied');
-      return;
-    }
+    if (permission !== 'granted') return;
 
     const reg = await navigator.serviceWorker.ready;
-    const subscription = await reg.pushManager.subscribe({
+    const sub = await reg.pushManager.subscribe({
       userVisibleOnly: true,
       applicationServerKey: urlBase64ToUint8Array(
         process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!
       ),
     });
 
-    setSub(subscription);
-    setStatus('Subscribed');
+    await saveSubscriptionToDB(sub);
+    setSubscribed(true);
   }
 
-  async function sendTest() {
-    if (!sub) return;
-    setStatus('Sending (lock your screen now)...');
-    const res = await fetch('/api/push', {
+  async function addTask(e: React.FormEvent) {
+    e.preventDefault();
+    if (!title.trim() || !dueAt) return;
+
+    await fetch('/api/tasks', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        subscription: sub,
-        title: 'Nudge AI',
-        body: 'Push notifications are live on this device.',
+        title: title.trim(),
+        due_at: new Date(dueAt).toISOString(),
       }),
     });
-    const data = await res.json();
-    setStatus(data.ok ? 'Sent!' : `Error: ${data.error}`);
+
+    setTitle('');
+    setDueAt('');
+    loadTasks();
+  }
+
+  async function handleAction(id: string, action: string) {
+    await fetch('/api/tasks', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id,
+        action,
+        hour_of_day: new Date().getHours(),
+      }),
+    });
+    loadTasks();
+  }
+
+  async function deleteTask(id: string) {
+    await fetch('/api/tasks', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id }),
+    });
+    loadTasks();
   }
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-slate-950 text-white p-6">
-      <h1 className="text-2xl font-bold">Nudge AI — Push Test</h1>
-      <p className="text-slate-400">Status: {status}</p>
-      {!sub ? (
-        <button
-          onClick={subscribe}
-          className="rounded-lg bg-blue-600 px-5 py-2.5 font-medium hover:bg-blue-500"
-        >
-          Enable Notifications
-        </button>
-      ) : (
-        <button
-          onClick={sendTest}
-          className="rounded-lg bg-emerald-600 px-5 py-2.5 font-medium hover:bg-emerald-500"
-        >
-          Send Test Notification (3s delay)
-        </button>
-      )}
+    <main className="min-h-screen bg-slate-950 text-white p-6 max-w-xl mx-auto">
+      <div className="flex items-center justify-between mb-6">
+        <h1 className="text-2xl font-bold">Nudge AI</h1>
+        {!subscribed ? (
+          <button
+            onClick={enableNotifications}
+            className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium hover:bg-blue-500"
+          >
+            Enable Push
+          </button>
+        ) : (
+          <span className="text-xs text-emerald-400 font-medium">● Push Synced</span>
+        )}
+      </div>
+
+      <form onSubmit={addTask} className="flex flex-col gap-3 mb-8 bg-slate-900 p-4 rounded-xl">
+        <input
+          type="text"
+          placeholder="What are you putting off?"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          className="rounded-lg bg-slate-800 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500"
+          required
+        />
+        <div className="flex gap-2">
+          <input
+            type="datetime-local"
+            value={dueAt}
+            onChange={(e) => setDueAt(e.target.value)}
+            className="flex-1 rounded-lg bg-slate-800 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500"
+            required
+          />
+          <button
+            type="submit"
+            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium hover:bg-blue-500"
+          >
+            Add
+          </button>
+        </div>
+      </form>
+
+      <div className="flex flex-col gap-3">
+        {tasks.length === 0 && (
+          <p className="text-slate-500 text-sm text-center py-8">
+            No active tasks. Add one above.
+          </p>
+        )}
+        {tasks.map((task) => (
+          <div key={task.id} className="rounded-xl bg-slate-900 p-4 flex flex-col gap-3">
+            <div className="flex justify-between items-start gap-2">
+              <div>
+                <p className="font-medium">{task.title}</p>
+                <p className="text-xs text-slate-400">
+                  Due: {new Date(task.due_at).toLocaleString()}
+                  {task.status === 'started' && ' • In Progress'}
+                  {task.snoozed_until &&
+                    ` • Snoozed until ${new Date(task.snoozed_until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
+                </p>
+              </div>
+              <button
+                onClick={() => deleteTask(task.id)}
+                className="text-xs text-slate-500 hover:text-red-400"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {task.status !== 'started' && (
+                <button
+                  onClick={() => handleAction(task.id, 'started')}
+                  className="rounded-md bg-blue-600/20 text-blue-400 px-2.5 py-1 text-xs hover:bg-blue-600/30"
+                >
+                  Start
+                </button>
+              )}
+              <button
+                onClick={() => handleAction(task.id, 'completed')}
+                className="rounded-md bg-emerald-600/20 text-emerald-400 px-2.5 py-1 text-xs hover:bg-emerald-600/30"
+              >
+                Done
+              </button>
+              <button
+                onClick={() => handleAction(task.id, 'snoozed_30m')}
+                className="rounded-md bg-amber-600/20 text-amber-400 px-2.5 py-1 text-xs hover:bg-amber-600/30"
+              >
+                Snooze 30m
+              </button>
+              <button
+                onClick={() => handleAction(task.id, 'snoozed_tonight')}
+                className="rounded-md bg-purple-600/20 text-purple-400 px-2.5 py-1 text-xs hover:bg-purple-600/30"
+              >
+                Snooze Tonight
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
     </main>
   );
 }
