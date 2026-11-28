@@ -22,6 +22,7 @@ export default function Home() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [title, setTitle] = useState('');
   const [dueAt, setDueAt] = useState('');
+  const [error, setError] = useState<string | null>(null);
 
   async function saveSubscriptionToDB(sub: PushSubscription) {
     await fetch('/api/subscribe', {
@@ -32,8 +33,18 @@ export default function Home() {
   }
 
   async function loadTasks() {
-    const res = await fetch('/api/tasks');
-    if (res.ok) setTasks(await res.json());
+    try {
+      const res = await fetch('/api/tasks');
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || `Failed to load tasks (${res.status})`);
+        return;
+      }
+      setError(null);
+      setTasks(data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Network error loading tasks');
+    }
   }
 
   useEffect(() => {
@@ -68,23 +79,33 @@ export default function Home() {
   async function addTask(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim() || !dueAt) return;
+    setError(null);
 
-    await fetch('/api/tasks', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        title: title.trim(),
-        due_at: new Date(dueAt).toISOString(),
-      }),
-    });
+    try {
+      const res = await fetch('/api/tasks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: title.trim(),
+          due_at: new Date(dueAt).toISOString(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || `Failed to add task (${res.status})`);
+        return;
+      }
 
-    setTitle('');
-    setDueAt('');
-    loadTasks();
+      setTitle('');
+      setDueAt('');
+      loadTasks();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Network error adding task');
+    }
   }
 
   async function handleAction(id: string, action: string) {
-    await fetch('/api/tasks', {
+    const res = await fetch('/api/tasks', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -93,6 +114,11 @@ export default function Home() {
         hour_of_day: new Date().getHours(),
       }),
     });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setError(data.error || 'Failed to update task');
+      return;
+    }
     loadTasks();
   }
 
@@ -106,104 +132,112 @@ export default function Home() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-950 text-white p-6 max-w-xl mx-auto">
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold">Nudge AI</h1>
-        {!subscribed ? (
-          <button
-            onClick={enableNotifications}
-            className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium hover:bg-blue-500"
-          >
-            Enable Push
-          </button>
-        ) : (
-          <span className="text-xs text-emerald-400 font-medium">● Push Synced</span>
-        )}
-      </div>
+    <div className="min-h-screen w-full bg-slate-950 text-white">
+      <main className="max-w-xl mx-auto p-4 sm:p-6">
+        <div className="flex items-center justify-between mb-6">
+          <h1 className="text-2xl font-bold">Nudge AI</h1>
+          {!subscribed ? (
+            <button
+              onClick={enableNotifications}
+              className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium hover:bg-blue-500"
+            >
+              Enable Push
+            </button>
+          ) : (
+            <span className="text-xs text-emerald-400 font-medium">● Push Synced</span>
+          )}
+        </div>
 
-      <form onSubmit={addTask} className="flex flex-col gap-3 mb-8 bg-slate-900 p-4 rounded-xl">
-        <input
-          type="text"
-          placeholder="What are you putting off?"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          className="rounded-lg bg-slate-800 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500"
-          required
-        />
-        <div className="flex gap-2">
+        {error && (
+          <div className="mb-4 rounded-lg bg-red-500/15 border border-red-500/40 px-3 py-2 text-xs text-red-300">
+            Error: {error}
+          </div>
+        )}
+
+        <form onSubmit={addTask} className="flex flex-col gap-3 mb-8 bg-slate-900 p-4 rounded-xl">
           <input
-            type="datetime-local"
-            value={dueAt}
-            onChange={(e) => setDueAt(e.target.value)}
-            className="flex-1 rounded-lg bg-slate-800 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500"
+            type="text"
+            placeholder="What are you putting off?"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            className="rounded-lg bg-slate-800 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500"
             required
           />
-          <button
-            type="submit"
-            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium hover:bg-blue-500"
-          >
-            Add
-          </button>
-        </div>
-      </form>
-
-      <div className="flex flex-col gap-3">
-        {tasks.length === 0 && (
-          <p className="text-slate-500 text-sm text-center py-8">
-            No active tasks. Add one above.
-          </p>
-        )}
-        {tasks.map((task) => (
-          <div key={task.id} className="rounded-xl bg-slate-900 p-4 flex flex-col gap-3">
-            <div className="flex justify-between items-start gap-2">
-              <div>
-                <p className="font-medium">{task.title}</p>
-                <p className="text-xs text-slate-400">
-                  Due: {new Date(task.due_at).toLocaleString()}
-                  {task.status === 'started' && ' • In Progress'}
-                  {task.snoozed_until &&
-                    ` • Snoozed until ${new Date(task.snoozed_until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
-                </p>
-              </div>
-              <button
-                onClick={() => deleteTask(task.id)}
-                className="text-xs text-slate-500 hover:text-red-400"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              {task.status !== 'started' && (
-                <button
-                  onClick={() => handleAction(task.id, 'started')}
-                  className="rounded-md bg-blue-600/20 text-blue-400 px-2.5 py-1 text-xs hover:bg-blue-600/30"
-                >
-                  Start
-                </button>
-              )}
-              <button
-                onClick={() => handleAction(task.id, 'completed')}
-                className="rounded-md bg-emerald-600/20 text-emerald-400 px-2.5 py-1 text-xs hover:bg-emerald-600/30"
-              >
-                Done
-              </button>
-              <button
-                onClick={() => handleAction(task.id, 'snoozed_30m')}
-                className="rounded-md bg-amber-600/20 text-amber-400 px-2.5 py-1 text-xs hover:bg-amber-600/30"
-              >
-                Snooze 30m
-              </button>
-              <button
-                onClick={() => handleAction(task.id, 'snoozed_tonight')}
-                className="rounded-md bg-purple-600/20 text-purple-400 px-2.5 py-1 text-xs hover:bg-purple-600/30"
-              >
-                Snooze Tonight
-              </button>
-            </div>
+          <div className="flex gap-2">
+            <input
+              type="datetime-local"
+              value={dueAt}
+              onChange={(e) => setDueAt(e.target.value)}
+              className="flex-1 min-w-0 rounded-lg bg-slate-800 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500"
+              required
+            />
+            <button
+              type="submit"
+              className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium hover:bg-blue-500"
+            >
+              Add
+            </button>
           </div>
-        ))}
-      </div>
-    </main>
+        </form>
+
+        <div className="flex flex-col gap-3">
+          {tasks.length === 0 && !error && (
+            <p className="text-slate-500 text-sm text-center py-8">
+              No active tasks. Add one above.
+            </p>
+          )}
+          {tasks.map((task) => (
+            <div key={task.id} className="rounded-xl bg-slate-900 p-4 flex flex-col gap-3">
+              <div className="flex justify-between items-start gap-2">
+                <div>
+                  <p className="font-medium">{task.title}</p>
+                  <p className="text-xs text-slate-400">
+                    Due: {new Date(task.due_at).toLocaleString()}
+                    {task.status === 'started' && ' • In Progress'}
+                    {task.snoozed_until &&
+                      ` • Snoozed until ${new Date(task.snoozed_until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
+                  </p>
+                </div>
+                <button
+                  onClick={() => deleteTask(task.id)}
+                  className="text-xs text-slate-500 hover:text-red-400"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {task.status !== 'started' && (
+                  <button
+                    onClick={() => handleAction(task.id, 'started')}
+                    className="rounded-md bg-blue-600/20 text-blue-400 px-2.5 py-1 text-xs hover:bg-blue-600/30"
+                  >
+                    Start
+                  </button>
+                )}
+                <button
+                  onClick={() => handleAction(task.id, 'completed')}
+                  className="rounded-md bg-emerald-600/20 text-emerald-400 px-2.5 py-1 text-xs hover:bg-emerald-600/30"
+                >
+                  Done
+                </button>
+                <button
+                  onClick={() => handleAction(task.id, 'snoozed_30m')}
+                  className="rounded-md bg-amber-600/20 text-amber-400 px-2.5 py-1 text-xs hover:bg-amber-600/30"
+                >
+                  Snooze 30m
+                </button>
+                <button
+                  onClick={() => handleAction(task.id, 'snoozed_tonight')}
+                  className="rounded-md bg-purple-600/20 text-purple-400 px-2.5 py-1 text-xs hover:bg-purple-600/30"
+                >
+                  Snooze Tonight
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </main>
+    </div>
   );
 }
