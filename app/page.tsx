@@ -46,19 +46,18 @@ export default function Home() {
 
   async function sendTest() {
     if (!sub) return;
-    setStatus('Sending in 3 seconds...');
-    setTimeout(async () => {
-      await fetch('/api/push', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          subscription: sub,
-          title: 'Nudge AI',
-          body: 'Push notifications are live on this device.',
-        }),
-      });
-      setStatus('Sent!');
-    }, 3000);
+    setStatus('Sending (lock your screen now)...');
+    const res = await fetch('/api/push', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        subscription: sub,
+        title: 'Nudge AI',
+        body: 'Push notifications are live on this device.',
+      }),
+    });
+    const data = await res.json();
+    setStatus(data.ok ? 'Sent!' : `Error: ${data.error}`);
   }
 
   return (
