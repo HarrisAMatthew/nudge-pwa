@@ -1,0 +1,31 @@
+import { GoogleGenAI } from '@google/genai';
+
+const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+
+export async function generateNudgeMessage(
+  taskTitle: string,
+  hoursUntilDue: number
+): Promise<string> {
+  const timeText =
+    hoursUntilDue <= 0
+      ? 'overdue'
+      : hoursUntilDue < 1
+      ? `due in ${Math.max(1, Math.round(hoursUntilDue * 60))} minutes`
+      : `due in ${Math.round(hoursUntilDue)} hours`;
+
+  try {
+    const response = await ai.models.generateContent({
+      model: 'gemini-2.5-flash',
+      contents: `You are an anti-procrastination coach. Write a single push notification body (max 15 words, no quotes, no emojis) to help the user start this task right now by suggesting a tiny 2-minute first step.
+Task: "${taskTitle}"
+Deadline: ${timeText}`,
+    });
+
+    const text = response.text?.trim();
+    if (text) return text;
+  } catch (err) {
+    console.error('Gemini error, using fallback:', err);
+  }
+
+  return `Due soon (${timeText}). Spend just 2 minutes getting started.`;
+}
