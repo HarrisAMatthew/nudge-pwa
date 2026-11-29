@@ -1,7 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
 
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-
 export async function generateNudgeMessage(
   taskTitle: string,
   hoursUntilDue: number
@@ -14,8 +12,9 @@ export async function generateNudgeMessage(
       : `due in ${Math.round(hoursUntilDue)} hours`;
 
   try {
+    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY?.trim() });
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.6-flash',
       contents: `You are an anti-procrastination coach. Write a single push notification body (max 15 words, no quotes, no emojis) to help the user start this task right now by suggesting a tiny 2-minute first step.
 Task: "${taskTitle}"
 Deadline: ${timeText}`,
