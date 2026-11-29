@@ -39,14 +39,21 @@ export async function GET(req: Request) {
   }
 
   const hourScore = getHourScore(events || [], currentHour);
-  const results: Array<{ task: string; sent: boolean; reason: string }> = [];
+  const results: Array<{
+    task: string;
+    sent: boolean;
+    reason: string;
+    deliveries?: Array<{ host: string; ok: boolean; error?: string }>;
+  }> = [];
 
   // 3. Evaluate each task
   for (const task of tasks) {
     const decision = shouldNudgeTask(task, hourScore, now);
-    results.push({ task: task.title, sent: decision.send, reason: decision.reason });
 
-    if (!decision.send) continue;
+    if (!decision.send) {
+      results.push({ task: task.title, sent: false, reason: decision.reason });
+      continue;
+    }
 
     const body = await generateNudgeMessage(task.title, decision.hoursUntilDue);
     const payload = JSON.stringify({
@@ -55,9 +62,10 @@ export async function GET(req: Request) {
       url: '/',
     });
 
-    // 4. Send to all registered devices (PC + iPhone)
-    await Promise.all(
+    // 4. Send to all registered devices and record Apple/Google's response
+    const deliveries = await Promise.all(
       subs.map(async (sub) => {
+        const host = new URL(sub.endpoint).host;
         try {
           await webpush.sendNotification(
             {
@@ -66,18 +74,30 @@ export async function GET(req: Request) {
             },
             payload
           );
+          return { host, ok: true };
         } catch (err: unknown) {
-          const statusCode = (err as { statusCode?: number })?.statusCode;
-          // Remove dead/unsubscribed devices automatically
-          if (statusCode === 404 || statusCode === 410) {
+          const e = err as { statusCode?: number; body?: string; message?: string };
+          if (e.statusCode === 404 || e.statusCode === 410) {
             await supabaseAdmin
               .from('push_subscriptions')
               .delete()
               .eq('id', sub.id);
           }
+          return {
+            host,
+            ok: false,
+            error: `${e.statusCode || ''} ${e.body || e.message || 'Unknown error'}`.trim(),
+          };
         }
       })
     );
+
+    results.push({
+      task: task.title,
+      sent: true,
+      reason: decision.reason,
+      deliveries,
+    });
 
     // 5. Mark task as nudged to start cooldown
     await supabaseAdmin
@@ -92,5 +112,4 @@ export async function GET(req: Request) {
     checked: tasks.length,
     nudged: results.filter((r) => r.sent).length,
     results,
-  });
-}
+  })}
