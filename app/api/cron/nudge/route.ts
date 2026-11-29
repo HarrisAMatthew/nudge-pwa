@@ -14,7 +14,7 @@ export async function GET(req: Request) {
   }
 
   webpush.setVapidDetails(
-    'mailto:admin@nudge-app.local',
+    'mailto:harrisamatthew07@gmail.com',
     process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!,
     process.env.VAPID_PRIVATE_KEY!
   );
