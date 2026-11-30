@@ -13,11 +13,16 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const { title, due_at } = await req.json();
+  const { title, description, effort, due_at } = await req.json();
 
   const { data, error } = await supabaseAdmin
     .from('tasks')
-    .insert({ title, due_at })
+    .insert({
+      title,
+      description: description?.trim() || null,
+      effort: effort || 'medium',
+      due_at,
+    })
     .select()
     .single();
 

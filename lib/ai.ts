@@ -2,7 +2,9 @@ import { GoogleGenAI } from '@google/genai';
 
 export async function generateNudgeMessage(
   taskTitle: string,
-  hoursUntilDue: number
+  hoursUntilDue: number,
+  description?: string | null,
+  effort: string = 'medium'
 ): Promise<string> {
   const timeText =
     hoursUntilDue <= 0

@@ -6,6 +6,8 @@ export type NudgeEvent = {
 export type TaskRow = {
   id: string;
   title: string;
+  description?: string | null;
+  effort?: string; // 'low' | 'medium' | 'high'
   due_at: string;
   status: string;
   snoozed_until: string | null;
@@ -67,11 +69,29 @@ export function shouldNudgeTask(
   }
 
   // 4. Urgency decay curve (0.1 to 1.0)
+  // 4. Urgency decay curve scaled by task effort
+  const effort = task.effort || 'medium';
   let urgencyScore = 0.1;
-  if (hoursUntilDue <= 3) urgencyScore = 0.9;
-  else if (hoursUntilDue <= 8) urgencyScore = 0.75;
-  else if (hoursUntilDue <= 24) urgencyScore = 0.55;
-  else if (hoursUntilDue <= 72) urgencyScore = 0.3;
+
+  if (effort === 'high') {
+    // Deep work / big projects: nudge days in advance
+    if (hoursUntilDue <= 12) urgencyScore = 0.9;
+    else if (hoursUntilDue <= 48) urgencyScore = 0.75;
+    else if (hoursUntilDue <= 120) urgencyScore = 0.55; // 5 days
+    else if (hoursUntilDue <= 168) urgencyScore = 0.35; // 7 days
+  } else if (effort === 'low') {
+    // Quick errands: wait until closer to deadline
+    if (hoursUntilDue <= 1.5) urgencyScore = 0.9;
+    else if (hoursUntilDue <= 4) urgencyScore = 0.75;
+    else if (hoursUntilDue <= 12) urgencyScore = 0.55;
+    else if (hoursUntilDue <= 24) urgencyScore = 0.3;
+  } else {
+    // Medium (default)
+    if (hoursUntilDue <= 3) urgencyScore = 0.9;
+    else if (hoursUntilDue <= 8) urgencyScore = 0.75;
+    else if (hoursUntilDue <= 24) urgencyScore = 0.55;
+    else if (hoursUntilDue <= 72) urgencyScore = 0.3;
+  }
 
   // 5. Weighted score: 65% urgency + 35% your personal action rate for this hour
   const combinedScore = urgencyScore * 0.65 + hourScore * 0.35;

@@ -5,6 +5,8 @@ import { useState, useEffect } from 'react';
 type Task = {
   id: string;
   title: string;
+  description: string | null;
+  effort: 'low' | 'medium' | 'high';
   due_at: string;
   status: string;
   snoozed_until: string | null;
@@ -17,10 +19,24 @@ function urlBase64ToUint8Array(base64String: string) {
   return Uint8Array.from([...rawData].map((char) => char.charCodeAt(0)));
 }
 
+const effortStyles: Record<string, string> = {
+  high: 'bg-rose-500/20 text-rose-300 border-rose-500/30',
+  medium: 'bg-amber-500/20 text-amber-300 border-amber-500/30',
+  low: 'bg-sky-500/20 text-sky-300 border-sky-500/30',
+};
+
+const effortLabels: Record<string, string> = {
+  high: 'High Effort',
+  medium: 'Medium',
+  low: 'Quick Task',
+};
+
 export default function Home() {
   const [subscribed, setSubscribed] = useState(false);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [effort, setEffort] = useState<'low' | 'medium' | 'high'>('medium');
   const [dueAt, setDueAt] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -87,6 +103,8 @@ export default function Home() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           title: title.trim(),
+          description: description.trim() || null,
+          effort,
           due_at: new Date(dueAt).toISOString(),
         }),
       });
@@ -97,6 +115,8 @@ export default function Home() {
       }
 
       setTitle('');
+      setDescription('');
+      setEffort('medium');
       setDueAt('');
       loadTasks();
     } catch (err) {
@@ -163,7 +183,23 @@ export default function Home() {
             className="rounded-lg bg-slate-800 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500"
             required
           />
+          <textarea
+            placeholder="Optional details for AI (e.g., 'Need to outline 3 sections in Google Docs')"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            rows={2}
+            className="rounded-lg bg-slate-800 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+          />
           <div className="flex gap-2">
+            <select
+              value={effort}
+              onChange={(e) => setEffort(e.target.value as 'low' | 'medium' | 'high')}
+              className="rounded-lg bg-slate-800 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="low">Quick Task</option>
+              <option value="medium">Medium Effort</option>
+              <option value="high">High Effort</option>
+            </select>
             <input
               type="datetime-local"
               value={dueAt}
@@ -186,56 +222,80 @@ export default function Home() {
               No active tasks. Add one above.
             </p>
           )}
-          {tasks.map((task) => (
-            <div key={task.id} className="rounded-xl bg-slate-900 p-4 flex flex-col gap-3">
-              <div className="flex justify-between items-start gap-2">
-                <div>
-                  <p className="font-medium">{task.title}</p>
-                  <p className="text-xs text-slate-400">
-                    Due: {new Date(task.due_at).toLocaleString()}
-                    {task.status === 'started' && ' • In Progress'}
-                    {task.snoozed_until &&
-                      ` • Snoozed until ${new Date(task.snoozed_until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
-                  </p>
-                </div>
-                <button
-                  onClick={() => deleteTask(task.id)}
-                  className="text-xs text-slate-500 hover:text-red-400"
-                >
-                  ✕
-                </button>
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                {task.status !== 'started' && (
+          {tasks.map((task) => {
+            const isOverdue = new Date(task.due_at) < new Date();
+            return (
+              <div
+                key={task.id}
+                className={`rounded-xl bg-slate-900 p-4 flex flex-col gap-2.5 border ${
+                  isOverdue ? 'border-red-500/40' : 'border-transparent'
+                }`}
+              >
+                <div className="flex justify-between items-start gap-2">
+                  <div className="flex flex-col gap-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <p className="font-medium">{task.title}</p>
+                      <span
+                        className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${
+                          effortStyles[task.effort || 'medium']
+                        }`}
+                      >
+                        {effortLabels[task.effort || 'medium']}
+                      </span>
+                    </div>
+                    {task.description && (
+                      <p className="text-xs text-slate-300">{task.description}</p>
+                    )}
+                    <p className={`text-xs ${isOverdue ? 'text-red-400' : 'text-slate-400'}`}>
+                      {isOverdue ? 'Overdue: ' : 'Due: '}
+                      {new Date(task.due_at).toLocaleString()}
+                      {task.status === 'started' && ' • In Progress'}
+                      {task.snoozed_until &&
+                        ` • Snoozed until ${new Date(task.snoozed_until).toLocaleTimeString([], {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}`}
+                    </p>
+                  </div>
                   <button
-                    onClick={() => handleAction(task.id, 'started')}
-                    className="rounded-md bg-blue-600/20 text-blue-400 px-2.5 py-1 text-xs hover:bg-blue-600/30"
+                    onClick={() => deleteTask(task.id)}
+                    className="text-xs text-slate-500 hover:text-red-400"
                   >
-                    Start
+                    ✕
                   </button>
-                )}
-                <button
-                  onClick={() => handleAction(task.id, 'completed')}
-                  className="rounded-md bg-emerald-600/20 text-emerald-400 px-2.5 py-1 text-xs hover:bg-emerald-600/30"
-                >
-                  Done
-                </button>
-                <button
-                  onClick={() => handleAction(task.id, 'snoozed_30m')}
-                  className="rounded-md bg-amber-600/20 text-amber-400 px-2.5 py-1 text-xs hover:bg-amber-600/30"
-                >
-                  Snooze 30m
-                </button>
-                <button
-                  onClick={() => handleAction(task.id, 'snoozed_tonight')}
-                  className="rounded-md bg-purple-600/20 text-purple-400 px-2.5 py-1 text-xs hover:bg-purple-600/30"
-                >
-                  Snooze Tonight
-                </button>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {task.status !== 'started' && (
+                    <button
+                      onClick={() => handleAction(task.id, 'started')}
+                      className="rounded-md bg-blue-600/20 text-blue-400 px-2.5 py-1 text-xs hover:bg-blue-600/30"
+                    >
+                      Start
+                    </button>
+                  )}
+                  <button
+                    onClick={() => handleAction(task.id, 'completed')}
+                    className="rounded-md bg-emerald-600/20 text-emerald-400 px-2.5 py-1 text-xs hover:bg-emerald-600/30"
+                  >
+                    Done
+                  </button>
+                  <button
+                    onClick={() => handleAction(task.id, 'snoozed_30m')}
+                    className="rounded-md bg-amber-600/20 text-amber-400 px-2.5 py-1 text-xs hover:bg-amber-600/30"
+                  >
+                    Snooze 30m
+                  </button>
+                  <button
+                    onClick={() => handleAction(task.id, 'snoozed_tonight')}
+                    className="rounded-md bg-purple-600/20 text-purple-400 px-2.5 py-1 text-xs hover:bg-purple-600/30"
+                  >
+                    Snooze Tonight
+                  </button>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </main>
     </div>
