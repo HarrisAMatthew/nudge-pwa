@@ -7,8 +7,9 @@ export type TaskRow = {
   id: string;
   title: string;
   description?: string | null;
-  effort?: string; // 'low' | 'medium' | 'high'
+  priority?: string; // 'low' | 'medium' | 'high'
   due_at: string;
+  start_nudging_at?: string | null;
   status: string;
   snoozed_until: string | null;
   last_nudged_at: string | null;
@@ -68,30 +69,23 @@ export function shouldNudgeTask(
     return { send: true, reason: 'urgent_deadline', hoursUntilDue };
   }
 
-  // 4. Urgency decay curve (0.1 to 1.0)
-  // 4. Urgency decay curve scaled by task effort
-  const effort = task.effort || 'medium';
-  let urgencyScore = 0.1;
+  // 4. Respect the AI-calculated start_nudging_at window
+  const priority = task.priority || 'medium';
+  const startAt = task.start_nudging_at ? new Date(task.start_nudging_at) : null;
 
-  if (effort === 'high') {
-    // Deep work / big projects: nudge days in advance
-    if (hoursUntilDue <= 12) urgencyScore = 0.9;
-    else if (hoursUntilDue <= 48) urgencyScore = 0.75;
-    else if (hoursUntilDue <= 120) urgencyScore = 0.55; // 5 days
-    else if (hoursUntilDue <= 168) urgencyScore = 0.35; // 7 days
-  } else if (effort === 'low') {
-    // Quick errands: wait until closer to deadline
-    if (hoursUntilDue <= 1.5) urgencyScore = 0.9;
-    else if (hoursUntilDue <= 4) urgencyScore = 0.75;
-    else if (hoursUntilDue <= 12) urgencyScore = 0.55;
-    else if (hoursUntilDue <= 24) urgencyScore = 0.3;
-  } else {
-    // Medium (default)
-    if (hoursUntilDue <= 3) urgencyScore = 0.9;
-    else if (hoursUntilDue <= 8) urgencyScore = 0.75;
-    else if (hoursUntilDue <= 24) urgencyScore = 0.55;
-    else if (hoursUntilDue <= 72) urgencyScore = 0.3;
+  if (startAt && now < startAt) {
+    return { send: false, reason: 'before_start_window', hoursUntilDue };
   }
+
+  // Once inside the nudge window, calculate urgency from priority + progress toward due date
+  let urgencyScore = 0.55;
+  if (priority === 'high') urgencyScore = 0.85;
+  else if (priority === 'medium') urgencyScore = 0.65;
+  else urgencyScore = 0.5;
+
+  // Boost urgency as the deadline gets close regardless of priority
+  if (hoursUntilDue <= 3) urgencyScore = Math.max(urgencyScore, 0.9);
+  else if (hoursUntilDue <= 8) urgencyScore = Math.max(urgencyScore, 0.75);
 
   // 5. Weighted score: 65% urgency + 35% your personal action rate for this hour
   const combinedScore = urgencyScore * 0.65 + hourScore * 0.35;

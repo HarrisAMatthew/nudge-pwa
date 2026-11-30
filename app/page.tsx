@@ -6,7 +6,7 @@ type Task = {
   id: string;
   title: string;
   description: string | null;
-  effort: 'low' | 'medium' | 'high';
+  priority: 'low' | 'medium' | 'high';
   due_at: string;
   status: string;
   snoozed_until: string | null;
@@ -19,14 +19,14 @@ function urlBase64ToUint8Array(base64String: string) {
   return Uint8Array.from([...rawData].map((char) => char.charCodeAt(0)));
 }
 
-const effortStyles: Record<string, string> = {
+const priorityStyles: Record<string, string> = {
   high: 'bg-rose-500/20 text-rose-300 border-rose-500/30',
   medium: 'bg-amber-500/20 text-amber-300 border-amber-500/30',
   low: 'bg-sky-500/20 text-sky-300 border-sky-500/30',
 };
 
-const effortLabels: Record<string, string> = {
-  high: 'High Effort',
+const priorityLabels: Record<string, string> = {
+  high: 'High Priority',
   medium: 'Medium',
   low: 'Quick Task',
 };
@@ -36,7 +36,7 @@ export default function Home() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [effort, setEffort] = useState<'low' | 'medium' | 'high'>('medium');
+  const [priority, setPriority] = useState<'low' | 'medium' | 'high'>('medium');
   const [dueAt, setDueAt] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -104,7 +104,7 @@ export default function Home() {
         body: JSON.stringify({
           title: title.trim(),
           description: description.trim() || null,
-          effort,
+          priority,
           due_at: new Date(dueAt).toISOString(),
         }),
       });
@@ -116,7 +116,7 @@ export default function Home() {
 
       setTitle('');
       setDescription('');
-      setEffort('medium');
+      setPriority('medium');
       setDueAt('');
       loadTasks();
     } catch (err) {
@@ -192,13 +192,13 @@ export default function Home() {
           />
           <div className="flex gap-2">
             <select
-              value={effort}
-              onChange={(e) => setEffort(e.target.value as 'low' | 'medium' | 'high')}
+              value={priority}
+              onChange={(e) => setPriority(e.target.value as 'low' | 'medium' | 'high')}
               className="rounded-lg bg-slate-800 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500"
             >
-              <option value="low">Quick Task</option>
-              <option value="medium">Medium Effort</option>
-              <option value="high">High Effort</option>
+              <option value="low">Low Priority</option>
+              <option value="medium">Medium Priority</option>
+              <option value="high">High Priority</option>
             </select>
             <input
               type="datetime-local"
@@ -237,10 +237,10 @@ export default function Home() {
                       <p className="font-medium">{task.title}</p>
                       <span
                         className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${
-                          effortStyles[task.effort || 'medium']
+                          priorityStyles[task.priority || 'medium']
                         }`}
                       >
-                        {effortLabels[task.effort || 'medium']}
+                        {priorityLabels[task.priority || 'medium']}
                       </span>
                     </div>
                     {task.description && (

@@ -55,7 +55,7 @@ export async function GET(req: Request) {
       continue;
     }
 
-    const body = await generateNudgeMessage(task.title, decision.hoursUntilDue, task.description, task.effort);
+    const body = await generateNudgeMessage(task.title, decision.hoursUntilDue, task.description, task.priority);
     const payload = JSON.stringify({
       title: `Nudge: ${task.title}`,
       body,

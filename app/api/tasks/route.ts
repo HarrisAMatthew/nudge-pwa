@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
+import { estimateLeadHours } from '@/lib/ai';
 
 export async function GET() {
   const { data, error } = await supabaseAdmin
@@ -13,15 +14,22 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const { title, description, effort, due_at } = await req.json();
+  const { title, description, priority, due_at } = await req.json();
+  const cleanPriority = priority || 'medium';
+  const cleanDesc = description?.trim() || null;
+
+  const leadHours = await estimateLeadHours(title, cleanDesc, cleanPriority);
+  const dueDate = new Date(due_at);
+  const startNudgingAt = new Date(dueDate.getTime() - leadHours * 60 * 60 * 1000);
 
   const { data, error } = await supabaseAdmin
     .from('tasks')
     .insert({
       title,
-      description: description?.trim() || null,
-      effort: effort || 'medium',
+      description: cleanDesc,
+      priority: cleanPriority,
       due_at,
+      start_nudging_at: startNudgingAt.toISOString(),
     })
     .select()
     .single();

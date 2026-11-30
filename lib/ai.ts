@@ -30,3 +30,42 @@ Deadline: ${timeText}`,
 
   return `Due soon (${timeText}). Spend just 2 minutes getting started.`;
 }
+
+
+export async function estimateLeadHours(
+  title: string,
+  description: string | null,
+  priority: string
+): Promise<number> {
+  // Default fallbacks by priority if AI fails
+  const defaults: Record<string, number> = {
+    low: 12,
+    medium: 24,
+    high: 72,
+  };
+
+  try {
+    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY?.trim() });
+    const response = await ai.models.generateContent({
+      model: 'gemini-3.6-flash',
+      contents: `Determine how many hours BEFORE the due date the user should start getting reminded about this task.
+Rules:
+- Pay close attention to any earlier deadlines mentioned in the description (e.g., "RSVP 3 days before" -> return at least 96 so they have a day of buffer before the 72-hour cutoff).
+- Factor in priority: high = earlier start, low = closer to deadline.
+- Return ONLY a single positive integer (number of hours). No text, no units.
+
+Task: "${title}"
+Description: "${description || 'None'}"
+Priority: ${priority}`,
+    });
+
+    const parsed = parseInt(response.text?.trim() || '', 10);
+    if (!isNaN(parsed) && parsed > 0 && parsed <= 720) {
+      return parsed;
+    }
+  } catch (err) {
+    console.error('Gemini lead time error, using default:', err);
+  }
+
+  return defaults[priority] ?? 24;
+}
