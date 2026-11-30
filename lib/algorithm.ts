@@ -96,7 +96,7 @@ export function shouldNudgeTask(
   // 5. Weighted score: 65% urgency + 35% your personal action rate for this hour
   const combinedScore = urgencyScore * 0.65 + hourScore * 0.35;
 
-  if (combinedScore >= 0.55) {
+  if (combinedScore >= 0.52) {
     return {
       send: true,
       reason: `score_${combinedScore.toFixed(2)}`,
