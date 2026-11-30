@@ -16,7 +16,7 @@ export async function generateNudgeMessage(
   try {
     const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY?.trim() });
     const response = await ai.models.generateContent({
-      model: 'gemini-3.6-flash',
+      model: 'gemini-3.5-flash-lite',
       contents: `You are an anti-procrastination coach. Write a single push notification body (max 15 words, no quotes, no emojis) to help the user start this task right now by suggesting a tiny 2-minute first step (Base this first step off of what the task is, ex: studying/reviewing for a test, doing research for an interview, checking an email for an assignment deadline).
 Task: "${taskTitle}"
 Deadline: ${timeText}`,
