@@ -1,4 +1,5 @@
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, Type } from '@google/genai';
+
 
 export async function generateNudgeMessage(
   taskTitle: string,
@@ -47,7 +48,7 @@ export async function estimateLeadHours(
   try {
     const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY?.trim() });
     const response = await ai.models.generateContent({
-      model: 'gemini-3.6-flash',
+      model: 'gemini-3.5-flash-lite',
       contents: `Determine how many hours BEFORE the due date the user should start getting reminded about this task.
 Rules:
 - Pay close attention to any earlier deadlines mentioned in the description (e.g., "RSVP 3 days before" -> return at least 96 so they have a day of buffer before the 72-hour cutoff).
@@ -68,4 +69,35 @@ Priority: ${priority}`,
   }
 
   return defaults[priority] ?? 24;
+}
+
+export async function generateSubtasks(
+  taskTitle: string,
+  description?: string | null
+): Promise<string[]> {
+  try {
+    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY?.trim() });
+    const response = await ai.models.generateContent({
+      model: 'gemini-3.5-flash-lite',
+      contents: `Break this task into 3 to 5 tiny, actionable micro-steps (max 10 words each) to help someone stop procrastinating and start immediately.
+Task: "${taskTitle}"
+Details: "${description || 'None'}"`,
+      config: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.ARRAY,
+          items: { type: Type.STRING },
+        },
+      },
+    });
+
+    const parsed = JSON.parse(response.text || '[]');
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      return parsed.slice(0, 5);
+    }
+  } catch (err) {
+    console.error('Gemini subtask error:', err);
+  }
+
+  return ['Open the necessary files or app', 'Spend 2 minutes outlining the first step', 'Complete the first small section'];
 }

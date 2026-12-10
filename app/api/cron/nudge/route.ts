@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 import * as webpush from 'web-push';
 import { supabaseAdmin } from '@/lib/supabase';
-import { getLocalHour, getHourScore, shouldNudgeTask } from '@/lib/algorithm';
+import { getLocalHour, getHourScore, shouldNudgeTask, isQuietHours } from '@/lib/algorithm';
 import { generateNudgeMessage } from '@/lib/ai';
+
 
 export async function GET(req: Request) {
   // 1. Verify secret from Authorization header (used by cron-job.org)
@@ -22,6 +23,28 @@ export async function GET(req: Request) {
   const now = new Date();
   const timeZone = process.env.USER_TIMEZONE || 'America/New_York';
   const currentHour = getLocalHour(timeZone);
+
+  const { data: settings } = await supabaseAdmin
+    .from('user_settings')
+    .select('*')
+    .eq('id', 1)
+    .single();
+
+  if (
+    settings &&
+    isQuietHours(
+      currentHour,
+      settings.quiet_hours_enabled,
+      settings.quiet_start_hour,
+      settings.quiet_end_hour
+    )
+  ) {
+    return NextResponse.json({
+      currentHour,
+      nudged: 0,
+      note: 'Skipped: Quiet hours active',
+    });
+  }
 
   // 2. Load active tasks, past behavior, and device subscriptions
   const [{ data: tasks }, { data: events }, { data: subs }] = await Promise.all([
@@ -113,3 +136,5 @@ export async function GET(req: Request) {
     nudged: results.filter((r) => r.sent).length,
     results,
   })}
+
+  

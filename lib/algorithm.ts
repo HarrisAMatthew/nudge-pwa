@@ -104,3 +104,19 @@ export function shouldNudgeTask(
     hoursUntilDue,
   };
 }
+
+export function isQuietHours(
+  currentHour: number,
+  enabled: boolean,
+  startHour: number,
+  endHour: number
+): boolean {
+  if (!enabled) return false;
+  if (startHour === endHour) return false;
+  if (startHour < endHour) {
+    // Daytime range (e.g., 9 to 17)
+    return currentHour >= startHour && currentHour < endHour;
+  }
+  // Overnight range (e.g., 23 to 8)
+  return currentHour >= startHour || currentHour < endHour;
+}
